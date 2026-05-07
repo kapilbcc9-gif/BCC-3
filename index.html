@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>BCC Manager V45 (Offline Edition)</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            background-color: #f0f2f5; 
+            -webkit-tap-highlight-color: transparent; 
+        }
+        .btn-primary { background-color: #128C7E; color: white; }
+        .btn-primary:hover { background-color: #075E54; }
+        
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 6px; }
+        
+        input, select, textarea { font-size: 16px !important; }
+        
+        .tab-active { 
+            border-bottom: 4px solid #128C7E; 
+            color: #128C7E; 
+            font-weight: bold; 
+            background: white; 
+            transition: all 0.2s ease;
+        }
+        .tab-inactive { 
+            color: #6b7280; 
+            background: #f9fafb; 
+        }
+        
+        .status-pending { border-left: 4px solid #ef4444; background: #fff1f2; }
+        .status-done { border-left: 4px solid #22c55e; background: #f0fdf4; }
+        
+        .avatar-placeholder {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            font-weight: bold;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        #loader { 
+            position: fixed; 
+            inset: 0; 
+            background: rgba(255, 255, 255, 0.9); 
+            z-index: 100; 
+            display: none; 
+            align-items: center; 
+            justify-content: center; 
+            flex-direction: column;
+            backdrop-filter: blur(2px);
+        }
+        .spinner { 
+            border: 4px solid #f3f3f3; 
+            border-top: 4px solid #128C7E; 
+            border-radius: 50%; 
+            width: 48px; 
+            height: 48px; 
+            animation: spin 1s linear infinite; 
+        }
+        @keyframes spin { 
+            0% { transform: rotate(0deg); } 
+            100% { transform: rotate(360deg); } 
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen flex flex-col max-w-5xl mx-auto shadow-xl">
+
+    <!-- Custom Toast Notification -->
+    <div id="toast" class="fixed top-5 right-5 z-[9999] bg-gray-800 text-white px-5 py-3 rounded-xl shadow-2xl transform translate-x-[150%] transition-transform duration-300 flex items-center gap-3">
+        <span id="toastIcon"></span>
+        <span id="toastMsg" class="font-bold text-sm"></span>
+    </div>
+
+    <!-- Custom Confirm Modal -->
+    <div id="confirmModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-[10000] p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl text-center">
+            <i class="fas fa-question-circle text-5xl text-orange-500 mb-4"></i>
+            <h3 id="confirmMsg" class="font-bold text-xl text-gray-800 mb-6">Are you sure?</h3>
+            <div class="flex gap-3">
+                <button onclick="closeConfirm()" class="flex-1 py-3 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl font-bold transition">Cancel</button>
+                <button id="confirmBtn" class="flex-1 bg-[#128C7E] hover:bg-[#075E54] text-white rounded-xl font-bold shadow-md transition">Yes, Confirm</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loader -->
+    <div id="loader">
+        <div class="spinner"></div>
+        <div class="mt-4 font-bold text-gray-700 tracking-wide" id="loaderText">Processing...</div>
+    </div>
+
+    <!-- Header -->
+    <div class="bg-white sticky top-0 z-30 shadow-sm">
+        <div class="p-3 border-b flex justify-between items-center bg-[#128C7E] text-white">
+            <h1 class="font-bold text-lg flex items-center gap-2 tracking-wide">
+                <i class="fas fa-university"></i> BCC Manager V45
+            </h1>
+            <div class="flex gap-3 items-center">
+                <div class="flex items-center gap-1 text-xs bg-black/20 px-3 py-1.5 rounded-full">
+                    <i class="fas fa-save text-green-300"></i> <span class="font-semibold">Local Save</span>
+                </div>
+                <button onclick="openSettings()" class="p-2 hover:bg-black/10 rounded-full transition"><i class="fas fa-cog fa-lg"></i></button>
+            </div>
+        </div>
+        
+        <!-- Tabs -->
+        <div class="flex text-center border-b text-xs sm:text-sm bg-white">
+            <button onclick="switchTab('attendance')" id="tab-attendance" class="flex-1 py-3 tab-active">Attendance</button>
+            <button onclick="switchTab('marks')" id="tab-marks" class="flex-1 py-3 tab-inactive">Marks</button>
+            <button onclick="switchTab('followup')" id="tab-followup" class="flex-1 py-3 tab-inactive">Follow Up</button>
+        </div>
+    </div>
+
+    <!-- Content -->
+    <div class="flex-1 p-3 overflow-y-auto pb-24">
+        
+        <!-- Attendance Section -->
+        <div id="attendanceControls">
+            <div class="flex gap-2 mb-4 overflow-x-auto pb-1">
+                <button onclick="openMonthlyReport()" class="flex-1 bg-purple-600 text-white px-3 py-2.5 rounded-lg font-bold text-sm shadow flex items-center justify-center gap-2"><i class="fas fa-calendar-alt"></i> Monthly View</button>
+                <button onclick="openHistory()" class="flex-1 bg-blue-600 text-white px-3 py-2.5 rounded-lg font-bold text-sm shadow flex items-center justify-center gap-2"><i class="fas fa-history"></i> Daily Log</button>
+            </div>
+
+            <div class="bg-white p-4 rounded-xl shadow-sm mb-3 border border-gray-100">
+                <label class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2 block">Current Batch</label>
+                <div class="flex gap-2 mb-3">
+                    <select id="batchSelect" onchange="handleBatchChange()" class="w-full p-2.5 border rounded-lg font-bold bg-gray-50 outline-none focus:ring-2 focus:ring-[#128C7E]"></select>
+                    <button onclick="addNewBatch()" class="bg-gray-800 text-white px-4 rounded-lg font-bold transition shadow-sm"><i class="fas fa-plus"></i></button>
+                </div>
+                <div class="flex gap-2">
+                    <input type="file" id="csvInput" accept=".csv" class="hidden" onchange="importSmartCSV(this)">
+                    <button onclick="document.getElementById('csvInput').click()" class="flex-1 bg-green-600 text-white py-2.5 rounded-lg text-xs font-bold shadow-sm flex items-center justify-center gap-2"><i class="fas fa-file-csv"></i> Import Students CSV</button>
+                    <button onclick="openAddStudentModal()" class="flex-1 bg-black text-white py-2.5 rounded-lg text-xs font-bold shadow-sm">Add Student</button>
+                </div>
+                <div class="mt-2 flex gap-2">
+                     <button onclick="openLeftStudentsModal()" class="flex-1 bg-gray-100 text-gray-600 text-[10px] py-1.5 rounded border">View Removed</button>
+                     <button onclick="downloadSampleCSV()" class="flex-1 bg-gray-100 text-blue-600 text-[10px] py-1.5 rounded border">Get Format</button>
+                </div>
+            </div>
+            <div id="currentDateDisplay" class="text-center text-xs font-bold text-gray-400 mb-2"></div>
+        </div>
+
+        <!-- Marks Section -->
+        <div id="marksControls" class="hidden space-y-3 mb-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                <label class="text-xs font-bold text-gray-500 uppercase mb-2 block">Batch Selection</label>
+                <select id="marksBatchSelect" onchange="handleMarksBatchChange()" class="w-full p-2.5 border rounded-lg font-bold mb-4 outline-none focus:ring-2 focus:ring-purple-500"></select>
+                
+                <div class="bg-purple-50 p-4 rounded-xl border border-purple-100 mb-4">
+                    <p class="text-xs font-bold text-purple-800 tracking-wider mb-3">NEW TEST ENTRY</p>
+                    <div class="flex gap-2 mb-3">
+                        <input type="date" id="testDateInput" class="flex-1 border-gray-300 p-2.5 rounded-lg text-sm text-gray-700 font-bold focus:ring-2 focus:ring-purple-400 outline-none">
+                    </div>
+                    <div class="flex gap-2 mb-3">
+                        <input type="text" id="testName" placeholder="Test Name" class="flex-[2] border-gray-300 p-2.5 rounded-lg text-sm focus:ring-2 focus:ring-purple-400 outline-none">
+                        <input type="tel" id="maxMarks" placeholder="Max" class="flex-1 border-gray-300 p-2.5 rounded-lg text-sm w-16 text-center focus:ring-2 focus:ring-purple-400 outline-none">
+                    </div>
+                    <div class="mb-2">
+                        <button onclick="downloadClassListForMarks()" class="w-full bg-blue-50 text-blue-700 border border-blue-200 py-2.5 rounded-lg text-xs font-bold flex items-center justify-center gap-2"><i class="fas fa-download"></i> Download Class List for Marks</button>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="file" id="marksCsvInput" accept=".csv" class="hidden" onchange="importMarksCSV(this)">
+                        <button onclick="document.getElementById('marksCsvInput').click()" class="w-full bg-white border border-purple-300 text-purple-700 px-3 py-2.5 rounded-lg text-xs font-bold shadow-sm flex items-center justify-center gap-2"><i class="fas fa-upload"></i> Upload Filled Marks</button>
+                    </div>
+                </div>
+                <div class="flex gap-2">
+                    <button onclick="openRankingModal()" class="flex-1 bg-gradient-to-r from-yellow-400 to-orange-500 text-white py-2.5 rounded-lg font-bold shadow-md flex items-center justify-center gap-2 text-sm"><i class="fas fa-trophy"></i> Ranking</button>
+                    <button onclick="openManageTestsModal()" class="flex-1 bg-blue-50 text-blue-800 border border-blue-200 py-2.5 rounded-lg font-bold shadow-sm text-sm">Manage Tests</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Follow Up Section -->
+        <div id="followupControls" class="hidden space-y-3 mb-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
+                <label class="text-xs font-bold text-gray-500 uppercase mb-2 block">CRM Dashboard</label>
+                <select id="followupBatchSelect" onchange="refreshFollowUp()" class="w-full p-2.5 border rounded-lg font-bold mb-4 outline-none focus:ring-2 focus:ring-blue-500"></select>
+                <div class="grid grid-cols-2 gap-3 mb-3">
+                    <button onclick="loadFollowUpList('defaulters')" id="btn-defaulters" class="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 flex flex-col items-center justify-center shadow-sm">
+                        <i class="fas fa-user-times text-2xl mb-2"></i><span class="text-xs font-bold text-center">Defaulters</span>
+                    </button>
+                    <button onclick="loadFollowUpList('weak')" id="btn-weak" class="p-4 rounded-xl bg-orange-50 border border-orange-200 text-orange-700 flex flex-col items-center justify-center shadow-sm">
+                        <i class="fas fa-chart-line-down text-2xl mb-2"></i><span class="text-xs font-bold text-center">Weak / Absent</span>
+                    </button>
+                </div>
+                <button onclick="loadFollowUpList('logs')" id="btn-logs" class="w-full p-3 rounded-xl bg-gray-50 border border-gray-200 text-gray-700 font-bold text-sm"><i class="fas fa-history mr-2"></i>View Call Logs</button>
+            </div>
+            <div id="followUpFilters" class="bg-blue-50 p-3 rounded-xl border border-blue-100 hidden flex items-center gap-3">
+                <input type="month" id="followUpMonth" class="p-2 border-blue-200 rounded-lg text-xs flex-1" onchange="loadFollowUpList('defaulters')">
+                <select id="followUpTest" class="p-2 border-blue-200 rounded-lg text-xs flex-1" onchange="loadFollowUpList('weak')"></select>
+            </div>
+        </div>
+
+        <!-- Student List Container -->
+        <div id="mainList" class="space-y-3 pb-10"></div>
+    </div>
+
+    <!-- Bottom Actions -->
+    <div class="fixed bottom-0 left-0 right-0 bg-white p-3 border-t shadow-lg z-40 max-w-5xl mx-auto">
+        <!-- Attendance Bottom -->
+        <div id="attendanceActions" class="flex gap-2 items-center">
+             <div class="bg-red-50 border border-red-200 text-red-800 px-4 py-3 rounded-xl text-sm font-bold whitespace-nowrap shadow-sm">
+                 <span id="absentCount" class="text-lg">0</span> Absent
+             </div>
+            <button onclick="saveAttendance()" class="flex-1 bg-[#128C7E] text-white py-3 rounded-xl font-bold shadow-md active:scale-95 transition">Save Attendance</button>
+            <button onclick="openSendModal('attendance')" class="flex-1 bg-blue-600 text-white py-3 rounded-xl font-bold shadow-md active:scale-95 transition"><i class="fab fa-whatsapp"></i> Send</button>
+        </div>
+        
+        <!-- Marks Bottom -->
+        <div id="marksActions" class="hidden flex gap-2">
+            <button onclick="saveMarks()" class="flex-1 bg-purple-600 text-white py-3 rounded-xl font-bold shadow-md active:scale-95 transition">Save Marks</button>
+            <button onclick="openSendModal('marks')" class="flex-1 bg-blue-600 text-white py-3 rounded-xl font-bold shadow-md active:scale-95 transition">Send Results</button>
+        </div>
+        
+        <!-- Follow Up Bottom -->
+        <div id="followupActions" class="hidden text-center py-2">
+            <p class="text-xs font-semibold text-gray-500"><i class="fas fa-info-circle mr-1"></i>Remarks are saved securely on your device.</p>
+        </div>
+    </div>
+
+    <!-- NEW ADD BATCH MODAL -->
+    <div id="addBatchModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl">
+            <h3 class="font-bold text-xl text-gray-800 mb-4"><i class="fas fa-folder-plus mr-2 text-[#128C7E]"></i>Add New Batch</h3>
+            <input type="text" id="newBatchNameInput" placeholder="Enter Batch Name (e.g. X M 5-6 MTW)" class="w-full border border-gray-300 p-3 rounded-xl outline-none focus:ring-2 focus:ring-[#128C7E]">
+            <div class="mt-6 flex gap-3">
+                <button onclick="closeModal('addBatchModal')" class="flex-1 py-3 text-gray-600 bg-gray-100 hover:bg-gray-200 rounded-xl font-bold transition">Cancel</button>
+                <button onclick="confirmAddBatch()" class="flex-1 bg-[#128C7E] hover:bg-[#075E54] text-white rounded-xl font-bold shadow-md transition">Save Batch</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settingsModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl overflow-y-auto max-h-[90vh]">
+            <h3 class="text-xl font-bold text-gray-800 mb-5">Settings & Backup</h3>
+            
+            <div class="bg-indigo-50 p-4 rounded-xl mb-5 border border-indigo-100">
+                <p class="text-xs font-bold text-indigo-800 tracking-wider mb-3"><i class="fas fa-database mr-1"></i> LOCAL BACKUP</p>
+                <p class="text-xs text-gray-600 mb-3">Regularly download your backup JSON file to keep data safe.</p>
+                <button onclick="downloadData()" class="w-full bg-indigo-600 text-white py-2.5 rounded-lg mb-3 text-sm font-bold shadow-sm"><i class="fas fa-file-download mr-1"></i> Download JSON Backup</button>
+                <div class="pt-3 border-t border-indigo-200">
+                    <p class="text-[10px] text-gray-500 mb-2 text-center font-medium">To Restore: Click below, select JSON file.</p>
+                    <input type="file" id="uploadFile" accept=".json" class="hidden" onchange="uploadData(this)">
+                    <button onclick="document.getElementById('uploadFile').click()" class="w-full border-2 border-indigo-600 text-indigo-700 py-2.5 rounded-lg text-sm font-bold bg-white shadow-sm"><i class="fas fa-folder-open mr-1"></i> Select File to Restore</button>
+                </div>
+            </div>
+
+            <button onclick="downloadFullReport()" class="w-full bg-green-600 hover:bg-green-700 text-white py-2.5 rounded-lg text-sm font-bold mb-5 shadow-sm transition"><i class="fas fa-file-excel mr-2"></i> Export All Students (CSV)</button>
+
+            <div class="space-y-3">
+                <label class="text-xs font-bold text-gray-600">Voice Note Link</label>
+                <input type="text" id="audioLink" placeholder="Voice Note Link" class="w-full border border-gray-300 p-2 rounded-lg text-sm outline-none">
+                
+                <label class="text-xs font-bold text-gray-600">Attendance Template</label>
+                <textarea id="msgTemplate" rows="2" class="w-full border border-gray-300 p-2 rounded-lg text-sm outline-none" placeholder="Attendance Template"></textarea>
+                
+                <label class="text-xs font-bold text-gray-600">Marks Template</label>
+                <textarea id="marksTemplate" rows="2" class="w-full border border-gray-300 p-2 rounded-lg text-sm outline-none" placeholder="Marks Template"></textarea>
+                
+                <label class="text-xs font-bold text-gray-600">Test Absent Template</label>
+                <textarea id="absentTemplate" rows="2" class="w-full border border-gray-300 p-2 rounded-lg text-sm outline-none" placeholder="Test Absent Template"></textarea>
+            </div>
+            
+            <div class="mt-6 flex gap-3">
+                <button onclick="closeModal('settingsModal')" class="flex-1 py-3 text-gray-600 bg-gray-100 rounded-lg font-bold">Close</button>
+                <button onclick="saveSettings()" class="flex-1 bg-black text-white rounded-lg font-bold shadow-md">Save Settings</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student Modals -->
+    <div id="addStudentModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl">
+            <h3 class="font-bold text-xl text-gray-800 mb-5">Add New Student</h3>
+            <div class="flex justify-center mb-4">
+                <label class="cursor-pointer">
+                    <div id="addPhotoPreview" class="w-24 h-24 rounded-full border-4 border-dashed border-gray-200 avatar-placeholder text-3xl overflow-hidden bg-gray-50">
+                        <i class="fas fa-camera text-gray-300"></i>
+                    </div>
+                    <input type="file" id="addPhotoInput" class="hidden" accept="image/*" onchange="handlePhotoUpload(this, 'addPhotoPreview', 'addPhotoData')">
+                </label>
+                <input type="hidden" id="addPhotoData" value="">
+            </div>
+            <div class="space-y-4">
+                <input type="text" id="addName" placeholder="Student Name" class="w-full border border-gray-300 p-3 rounded-xl outline-none">
+                <input type="tel" id="addFather" placeholder="Father No" class="w-full border border-gray-300 p-3 rounded-xl outline-none">
+                <input type="tel" id="addMother" placeholder="Mother No" class="w-full border border-gray-300 p-3 rounded-xl outline-none">
+            </div>
+            <div class="mt-8 flex gap-3">
+                <button onclick="closeModal('addStudentModal')" class="flex-1 py-3 text-gray-600 bg-gray-100 rounded-xl font-bold">Cancel</button>
+                <button onclick="addStudentFromModal()" class="flex-1 bg-gray-900 text-white rounded-xl font-bold shadow-md">Add Student</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="editModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-4 backdrop-blur-sm">
+        <div class="bg-white w-full max-w-sm rounded-2xl p-6 shadow-2xl">
+            <h3 class="font-bold text-xl text-gray-800 mb-5">Edit Student</h3>
+            <input type="hidden" id="editId">
+            <div class="flex justify-center mb-4">
+                <label class="cursor-pointer">
+                    <div id="editPhotoPreview" class="w-24 h-24 rounded-full border-4 border-dashed border-gray-200 avatar-placeholder text-3xl overflow-hidden bg-gray-50"></div>
+                    <input type="file" id="editPhotoInput" class="hidden" accept="image/*" onchange="handlePhotoUpload(this, 'editPhotoPreview', 'editPhotoData')">
+                </label>
+                <input type="hidden" id="editPhotoData" value="">
+            </div>
+            <div class="space-y-3">
+                <label class="text-xs font-bold text-gray-500">Name</label>
+                <input type="text" id="editName" class="w-full border border-gray-300 p-2.5 rounded-xl outline-none">
+                <label class="text-xs font-bold text-gray-500">Father Mobile</label>
+                <input type="tel" id="editFather" class="w-full border border-gray-300 p-2.5 rounded-xl outline-none">
+                <label class="text-xs font-bold text-gray-500">Mother Mobile</label>
+                <input type="tel" id="editMother" class="w-full border border-gray-300 p-2.5 rounded-xl outline-none">
+            </div>
+            <div class="mt-8 flex gap-3">
+                <button onclick="closeModal('editModal')" class="flex-1 py-3 text-gray-600 bg-gray-100 rounded-xl font-bold">Cancel</button>
+                <button onclick="saveStudentEdit()" class="flex-1 bg-blue-600 text-white rounded-xl font-bold shadow-md">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals for History, Monthly, Profile, Ranking -->
+    <div id="historyModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden h-[85vh] flex flex-col">
+            <div class="bg-blue-600 p-4 text-white flex justify-between">
+                <h3 class="font-bold text-lg">Daily Log</h3>
+                <button onclick="closeModal('historyModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-3 bg-gray-100 border-b flex justify-between items-center">
+                <input type="date" id="historyDate" class="p-2 border rounded-lg" onchange="loadHistoryData()">
+                <select id="historyBatch" class="p-2 border rounded-lg" onchange="loadHistoryData()"></select>
+                <button onclick="exportHistoryCSV()" class="bg-green-600 text-white px-3 py-2 rounded font-bold text-sm shadow ml-2"><i class="fas fa-download"></i></button>
+            </div>
+            <div class="flex-1 overflow-y-auto">
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-100"><tr><th class="p-3 text-left">Name</th><th class="p-3 text-center">Status</th><th class="p-3 text-right">Mobile</th></tr></thead>
+                    <tbody id="historyTableBody" class="divide-y"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="monthlyModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-2">
+        <div class="bg-white w-full max-w-6xl rounded-2xl h-[90vh] flex flex-col shadow-2xl">
+            <div class="bg-purple-700 p-4 text-white flex justify-between">
+                <span class="font-bold">Monthly View</span>
+                <button onclick="closeModal('monthlyModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-3 bg-gray-50 border-b flex gap-2 flex-wrap">
+                <input type="month" id="reportMonth" class="p-2 border rounded-lg flex-1" onchange="loadMonthlyData()">
+                <select id="reportBatch" class="p-2 border rounded-lg flex-1" onchange="loadMonthlyData()"></select>
+                <button onclick="printMonthlyReport()" class="bg-gray-800 text-white px-4 py-2 rounded-lg">Print</button>
+            </div>
+            <div class="flex-1 overflow-auto p-4" id="monthlyGrid"></div>
+        </div>
+    </div>
+
+    <div id="studentProfileModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl h-[85vh] flex flex-col shadow-2xl">
+            <div class="bg-blue-800 p-4 text-white flex justify-between">
+                <span class="font-bold">Student Profile</span>
+                <button onclick="closeModal('studentProfileModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <div id="profileContent" class="flex-1 overflow-y-auto p-5 bg-gray-50"></div>
+            <div class="p-4 bg-white border-t">
+                <button id="sendProfileReportBtn" class="w-full bg-green-600 text-white py-3 rounded-xl font-bold shadow-lg flex items-center justify-center gap-2"><i class="fab fa-whatsapp"></i> Send Full Report to Parent</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="sendModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl flex flex-col max-h-[85vh] shadow-2xl">
+            <div class="bg-[#128C7E] p-4 text-white flex justify-between">
+                <span class="font-bold">WhatsApp List</span>
+                <button onclick="closeModal('sendModal')"><i class="fas fa-times"></i></button>
+            </div>
+            <div id="sendingList" class="flex-1 overflow-y-auto p-4 space-y-3 bg-gray-50"></div>
+        </div>
+    </div>
+    
+    <div id="rankingModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-2">
+        <div class="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[90vh]">
+            <div class="bg-gradient-to-r from-orange-500 to-red-500 p-4 text-white flex justify-between items-center">
+                <h3 class="font-bold text-lg"><i class="fas fa-chart-line mr-2"></i>Result Analysis</h3>
+                <button onclick="closeModal('rankingModal')" class="text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-4 bg-orange-50 border-b flex flex-col gap-3">
+                <select id="rankingTestSelect" onchange="renderRankingList()" class="w-full p-2.5 border rounded-lg font-bold text-sm"></select>
+                <div class="flex flex-wrap justify-between items-center gap-2">
+                    <span class="text-xs text-orange-800 font-bold" id="rankSubtitle"></span>
+                    <div class="flex gap-2">
+                        <button onclick="printRanking()" class="bg-gray-800 text-white px-3 py-2 rounded-lg text-xs font-bold"><i class="fas fa-print mr-1"></i> Print</button>
+                        <button onclick="downloadRankingCSV()" class="bg-green-600 text-white px-3 py-2 rounded-lg text-xs font-bold"><i class="fas fa-download mr-1"></i> Excel</button>
+                    </div>
+                </div>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4 bg-gray-50" id="rankingPrintArea">
+                <div id="rankingList" class="space-y-3"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="manageTestsModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-2">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[85vh]">
+            <div class="bg-blue-800 p-4 text-white flex justify-between items-center">
+                <h3 class="font-bold text-lg"><i class="fas fa-edit mr-2"></i>Edit Past Tests</h3>
+                <button onclick="closeModal('manageTestsModal')" class="text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4 bg-gray-50">
+                <div id="pastTestsList" class="space-y-3"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="editTestMarksModal" class="fixed inset-0 bg-gray-900 bg-opacity-80 hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col h-[90vh]">
+            <div class="bg-purple-700 p-4 text-white flex justify-between items-center">
+                <h3 class="font-bold text-lg">Correct Marks</h3>
+                <button onclick="closeModal('editTestMarksModal')" class="text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="p-4 bg-purple-50 border-b space-y-3">
+                <input type="hidden" id="editingTestIndex">
+                <div class="flex gap-2">
+                    <input type="date" id="editTestDate" class="border p-2 rounded-lg text-sm font-bold flex-1">
+                    <input type="tel" id="editTestMax" class="border p-2 rounded-lg text-sm w-24 text-center" placeholder="Max">
+                </div>
+                <input type="text" id="editTestName" class="w-full border p-2 rounded-lg text-sm font-bold">
+            </div>
+            <div class="flex-1 overflow-y-auto p-4 bg-white" id="editMarksList"></div>
+            <div class="p-4 border-t bg-gray-50">
+                <button onclick="updateTestMarks()" class="w-full bg-green-600 text-white py-3 rounded-xl font-bold shadow-md">Save Changes</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="leftStudentsModal" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div class="bg-gray-800 p-4 text-white flex justify-between items-center">
+                <h3 class="font-bold text-lg"><i class="fas fa-user-slash mr-2"></i>Removed Students</h3>
+                <button onclick="closeModal('leftStudentsModal')" class="text-white"><i class="fas fa-times"></i></button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4 bg-gray-50">
+                <table class="w-full text-left text-sm bg-white rounded-xl shadow-sm overflow-hidden">
+                    <tbody id="leftStudentsList" class="divide-y divide-gray-100"></tbody>
+                </table>
+                <div id="noLeftStudentsMsg" class="text-center text-gray-400 mt-8 p-6 hidden border border-dashed rounded-xl">List is empty.</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- DATA & STATE ---
+        let data = JSON.parse(localStorage.getItem('bcc_data_v10')) || {
+            batches: ["XII"],
+            students: [], history: [], marksHistory: [], callReports: [], 
+            settings: { audioUrl: "", template: "Namaste, Your ward {name} is ABSENT today. - BCC", marksTemplate: "Namaste, Result for {test}: {marks}/{max}. - BCC", absentTemplate: "Namaste, Alert: Your ward {name} was ABSENT for the {test} conducted on {date}. - BCC" }
+        };
+
+        let currentTab = 'attendance', selectedAbsent = [], currentMarks = {}, currentRankingList = [];
+        const todayStr = new Date().toISOString().split('T')[0];
+        let editingTestIndex = -1;
+
+        // --- UTILS ---
+        function saveData() { localStorage.setItem('bcc_data_v10', JSON.stringify(data)); }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+        function openSettings() { document.getElementById('settingsModal').classList.remove('hidden'); }
+        function showLoader(show) { document.getElementById('loader').style.display = show ? 'flex' : 'none'; }
+        
+        // --- CUSTOM TOAST & CONFIRM MODAL ---
+        let toastTimeout;
+        function showToast(msg, type='success') {
+            const t = document.getElementById('toast');
+            document.getElementById('toastMsg').innerText = msg;
+            document.getElementById('toastIcon').innerHTML = type === 'success' ? '<i class="fas fa-check-circle text-green-400 text-lg"></i>' : (type === 'error' ? '<i class="fas fa-exclamation-circle text-red-400 text-lg"></i>' : '<i class="fas fa-info-circle text-blue-400 text-lg"></i>');
+            t.style.transform = 'translateX(0)';
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => { t.style.transform = 'translateX(150%)'; }, 3000);
+        }
+
+        let confirmAction = null;
+        function showConfirm(msg, action) {
+            document.getElementById('confirmMsg').innerText = msg;
+            confirmAction = action;
+            document.getElementById('confirmModal').classList.remove('hidden');
+        }
+        function closeConfirm() {
+            document.getElementById('confirmModal').classList.add('hidden');
+            confirmAction = null;
+        }
+        document.getElementById('confirmBtn').onclick = () => {
+            if(confirmAction) confirmAction();
+            closeConfirm();
+        };
+        
+        function getAvatarHtml(student, classes="w-11 h-11 text-lg") {
+            if (student.photo) return `<img src="${student.photo}" class="${classes} rounded-full object-cover shadow-sm">`;
+            return `<div class="${classes} avatar-placeholder">${student.name ? student.name.charAt(0).toUpperCase() : '?'}</div>`;
+        }
+
+        // --- NEW MODAL FOR BATCH ADDITION ---
+        function addNewBatch() {
+            document.getElementById('newBatchNameInput').value = '';
+            document.getElementById('addBatchModal').classList.remove('hidden');
+        }
+
+        function confirmAddBatch() {
+            let n = document.getElementById('newBatchNameInput').value;
+            if(n) {
+                n = n.trim();
+                if(n !== '' && !data.batches.includes(n)) { 
+                    data.batches.push(n); 
+                    saveData(); 
+                    renderBatches(); 
+                    
+                    ['batchSelect','marksBatchSelect','followupBatchSelect','reportBatch','historyBatch'].forEach(id => {
+                        const el = document.getElementById(id);
+                        if(el) el.value = n;
+                    });
+                    
+                    loadMainList(); 
+                    closeModal('addBatchModal');
+                    showToast("New Batch '" + n + "' Added!", "success");
+                } else if(data.batches.includes(n)) {
+                    ['batchSelect','marksBatchSelect','followupBatchSelect','reportBatch','historyBatch'].forEach(id => {
+                        const el = document.getElementById(id);
+                        if(el) el.value = n;
+                    });
+                    loadMainList();
+                    closeModal('addBatchModal');
+                    showToast("Batch already exists.", "info");
+                }
+            } else {
+                showToast("Batch name is required!", "error");
+            }
+        }
+
+        // --- SMART CSV IMPORT ---
+        function importSmartCSV(input) {
+            const file = input.files[0];
+            if (!file) return;
+            showLoader(true);
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const text = e.target.result.replace(/\r/g, '').trim();
+                const rows = text.split('\n');
+                if (rows.length < 2) {
+                    showLoader(false);
+                    return showToast("File is empty or invalid!", "error");
+                }
+
+                const batch = document.getElementById('batchSelect').value;
+                let count = 0;
+                
+                const headers = rows[0].toLowerCase().split(',');
+                const nameIdx = headers.indexOf('name');
+                const fatherIdx = headers.indexOf('fathermobile');
+                const motherIdx = headers.indexOf('mothermobile');
+
+                if(nameIdx === -1) {
+                    showLoader(false);
+                    return showToast("CSV must have a 'Name' column.", "error");
+                }
+
+                for (let i = 1; i < rows.length; i++) {
+                    const cols = rows[i].split(',');
+                    if (cols.length > nameIdx) {
+                        const name = cols[nameIdx].trim();
+                        if (!name) continue;
+
+                        let f = fatherIdx !== -1 && cols[fatherIdx] ? cols[fatherIdx].trim() : "";
+                        let m = motherIdx !== -1 && cols[motherIdx] ? cols[motherIdx].trim() : "";
+
+                        if (f && f.length === 10) f = '91' + f;
+                        if (m && m.length === 10) m = '91' + m;
+
+                        const newS = {
+                            id: Date.now() + Math.random(),
+                            name: name,
+                            father: f,
+                            mother: m,
+                            batch: batch,
+                            active: true,
+                            photo: null
+                        };
+
+                        data.students.push(newS);
+                        count++;
+                    }
+                }
+
+                saveData();
+                loadMainList();
+                showLoader(false);
+                showToast(`Imported ${count} Students to ${batch}!`, "success");
+                input.value = '';
+            };
+            reader.readAsText(file);
+        }
+
+        // --- CORE LOGIC ---
+        function init() {
+            if(!data.batches.includes("XII")) data.batches.push("XII");
+            let testStudent = data.students.find(s => s.father === '919811559371');
+            if(!testStudent) {
+                data.students.push({ id: 1234567, name: "Dr. Kapil Jain (Test)", father: "919811559371", mother: "919811559371", batch: "XII", active: true, photo: null });
+                saveData();
+            }
+            renderBatches();
+            loadSettings();
+            
+            document.getElementById('currentDateDisplay').innerText = "Date: " + new Date().toLocaleDateString('en-IN');
+            
+            const d = new Date();
+            const mStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+            if(document.getElementById('reportMonth')) document.getElementById('reportMonth').value = mStr;
+            if(document.getElementById('followUpMonth')) document.getElementById('followUpMonth').value = mStr;
+            if(document.getElementById('exportEnd')) document.getElementById('exportEnd').value = todayStr;
+            if(document.getElementById('exportStart')) document.getElementById('exportStart').value = new Date(d.getFullYear(), d.getMonth(), 1).toISOString().split('T')[0];
+            
+            loadMainList();
+        }
+
+        function renderBatches() {
+            const h = data.batches.map(b => `<option value="${b}">${b}</option>`).join('');
+            ['batchSelect','marksBatchSelect','followupBatchSelect','reportBatch','historyBatch'].forEach(id => {
+                const el = document.getElementById(id);
+                if(el) el.innerHTML = h;
+            });
+        }
+
+        function switchTab(tab) {
+            currentTab = tab;
+            ['attendance','marks','followup'].forEach(t => {
+                const tabBtn = document.getElementById(`tab-${t}`);
+                const controlDiv = document.getElementById(`${t}Controls`);
+                const actionDiv = document.getElementById(`${t}Actions`);
+                
+                if (tabBtn) tabBtn.className = t===tab ? 'flex-1 py-3 tab-active' : 'flex-1 py-3 tab-inactive';
+                if (controlDiv) controlDiv.classList.add('hidden');
+                if (actionDiv) actionDiv.classList.add('hidden');
+            });
+            
+            const targetControl = document.getElementById(`${tab}Controls`);
+            const targetAction = document.getElementById(`${tab}Actions`);
+            
+            if (targetControl) targetControl.classList.remove('hidden');
+            if (targetAction) targetAction.classList.remove('hidden');
+            
+            if(tab === 'followup') refreshFollowUp(); else loadMainList();
+        }
+
+        function loadMainList() {
+            const bid = currentTab==='attendance'?'batchSelect':'marksBatchSelect';
+            const el = document.getElementById(bid);
+            if (!el) return;
+            const b = el.value;
+            const list = document.getElementById('mainList'); 
+            list.innerHTML = '';
+            
+            if (currentTab === 'attendance') {
+                selectedAbsent = [];
+                updateAbsentCount();
+            }
+
+            const studs = data.students.filter(s => s.batch === b && s.active !== false).sort((a,b) => a.name.localeCompare(b.name));
+            
+            if(studs.length === 0) { list.innerHTML = `<div class="p-10 text-center text-gray-400">Batch is empty. Upload CSV or Add Student.</div>`; return; }
+
+            studs.forEach(s => {
+                const avatar = getAvatarHtml(s, "w-11 h-11 flex-shrink-0");
+                const div = document.createElement('div');
+                div.className = "flex items-center p-3 border rounded-xl bg-white shadow-sm mb-2 cursor-pointer border-gray-100";
+                
+                if(currentTab === 'attendance') {
+                    let warningHtml = '';
+                    let recentAbsents = 0;
+                    const batchHistory = data.history.filter(h => h.batch === b && h.date !== todayStr).sort((a, y) => new Date(y.date) - new Date(a.date)).slice(0, 3);
+                    batchHistory.forEach(h => { if (h.absentIds.includes(s.id)) recentAbsents++; });
+                    if (recentAbsents > 0) warningHtml = `<span class="ml-2 text-[10px] font-bold text-red-600 bg-red-100 px-2 py-0.5 rounded-md border border-red-200">Last 3: ${recentAbsents} Abs.</span>`;
+
+                    div.innerHTML = `<input type="checkbox" class="att-cb w-6 h-6 mr-3 accent-[#128C7E]" onchange="toggleAbsent(${s.id}, this.checked)">
+                        ${avatar}<div class="flex-1 ml-3 font-bold text-gray-700">${s.name} ${warningHtml}</div>
+                        <div class="flex gap-2">
+                            <button onclick="openEditModal(${s.id})" class="text-blue-500 p-2"><i class="fas fa-pencil-alt"></i></button>
+                            <button onclick="markStudentLeft(${s.id})" class="text-gray-300 p-2"><i class="fas fa-times"></i></button>
+                        </div>`;
+                    
+                    div.onclick = (e) => { 
+                        if(!['BUTTON','I','INPUT'].includes(e.target.tagName)){ 
+                            const cb = div.querySelector('.att-cb'); 
+                            cb.checked = !cb.checked; 
+                            toggleAbsent(s.id, cb.checked); 
+                        } 
+                    };
+                } else {
+                    const val = currentMarks[s.id] || '';
+                    div.innerHTML = `<div onclick="openStudentProfile(${s.id})">${avatar}</div>
+                        <div class="flex-1 ml-3 font-bold text-gray-700" onclick="openStudentProfile(${s.id})">${s.name}</div>
+                        <input type="text" placeholder="Marks" class="w-20 border-2 border-purple-200 p-2 rounded-lg text-center font-bold outline-none focus:border-purple-600" value="${val}" oninput="currentMarks[${s.id}]=this.value">`;
+                }
+                list.appendChild(div);
+            });
+        }
+
+        function handleBatchChange() { currentMarks={}; loadMainList(); }
+        function handleMarksBatchChange() { currentMarks={}; loadMainList(); }
+        
+        function toggleAbsent(id, chk) { 
+            const s=data.students.find(x=>x.id===id); 
+            if(chk) selectedAbsent.push(s); 
+            else selectedAbsent=selectedAbsent.filter(x=>x.id!==id); 
+            updateAbsentCount(); 
+        }
+
+        function updateAbsentCount() {
+            const el = document.getElementById('absentCount');
+            if(el) el.innerText = selectedAbsent.length;
+        }
+
+        function saveAttendance() {
+            const b = document.getElementById('batchSelect').value;
+            if(selectedAbsent.length === 0) {
+                showConfirm("Save as 'All Present'?", () => executeSaveAttendance(b));
+            } else {
+                executeSaveAttendance(b);
+            }
+        }
+
+        function executeSaveAttendance(b) {
+            data.history = data.history.filter(h => !(h.date === todayStr && h.batch === b));
+            const rec = { date: todayStr, batch: b, absentIds: selectedAbsent.map(s => s.id) };
+            data.history.push(rec);
+            saveData(); 
+            showToast("Attendance Saved Successfully!", "success");
+        }
+
+        function saveMarks() {
+            const tn = document.getElementById('testName').value, mm = document.getElementById('maxMarks').value, td = document.getElementById('testDateInput').value || todayStr, b = document.getElementById('marksBatchSelect').value;
+            if(!tn || !mm) return showToast("Enter Test Name & Max Marks", "error");
+            if(Object.keys(currentMarks).length === 0) return showToast("Enter Marks for at least one student!", "error");
+            
+            const rec = { date: td, batch: b, title: tn, maxMarks: mm, results: currentMarks };
+            data.marksHistory.push(rec);
+            saveData(); 
+            showToast("Marks Saved Successfully!", "success");
+        }
+
+        function openAddStudentModal() {
+            document.getElementById('addPhotoPreview').innerHTML = '<i class="fas fa-camera text-gray-300"></i>';
+            document.getElementById('addPhotoData').value = '';
+            document.getElementById('addStudentModal').classList.remove('hidden'); 
+        }
+
+        function addStudentFromModal() {
+            const n = document.getElementById('addName').value, f = document.getElementById('addFather').value, m = document.getElementById('addMother').value, photo = document.getElementById('addPhotoData').value, b = document.getElementById('batchSelect').value;
+            if(!n) return showToast("Name is required", "error");
+            const cleanF = f ? ('91' + f.replace(/\D/g,'')).slice(-12) : "";
+            const s = { id: Date.now(), name: n, father: cleanF, mother: m?('91'+m.replace(/\D/g,'')).slice(-12):'', batch: b, active: true, photo: photo || null };
+            data.students.push(s);
+            saveData(); loadMainList(); closeModal('addStudentModal');
+            showToast("Student Added!", "success");
+        }
+
+        function openEditModal(id) {
+            const s = data.students.find(x => x.id === id);
+            document.getElementById('editId').value = s.id;
+            document.getElementById('editName').value = s.name;
+            document.getElementById('editFather').value = s.father ? s.father.slice(-10) : "";
+            document.getElementById('editMother').value = s.mother ? s.mother.slice(-10) : "";
+            document.getElementById('editPhotoData').value = s.photo || '';
+            document.getElementById('editPhotoPreview').innerHTML = s.photo ? `<img src="${s.photo}" class="w-full h-full object-cover">` : '<i class="fas fa-camera"></i>';
+            document.getElementById('editModal').classList.remove('hidden');
+        }
+
+        function saveStudentEdit() {
+            const id = document.getElementById('editId').value;
+            const idx = data.students.findIndex(x => String(x.id) === String(id));
+            if(idx > -1) {
+                data.students[idx].name = document.getElementById('editName').value;
+                const fVal = document.getElementById('editFather').value;
+                const mVal = document.getElementById('editMother').value;
+                data.students[idx].father = fVal ? '91' + fVal.slice(-10) : "";
+                data.students[idx].mother = mVal ? '91' + mVal.slice(-10) : "";
+                data.students[idx].photo = document.getElementById('editPhotoData').value || null;
+                saveData(); loadMainList(); closeModal('editModal');
+                showToast("Student Updated!", "success");
+            }
+        }
+
+        function loadSettings() {
+            document.getElementById('audioLink').value = data.settings.audioUrl || "";
+            document.getElementById('msgTemplate').value = data.settings.template || "Namaste, Your ward {name} is ABSENT today. - BCC";
+            document.getElementById('marksTemplate').value = data.settings.marksTemplate || "Namaste, Result for {test}: {marks}/{max}. - BCC";
+            document.getElementById('absentTemplate').value = data.settings.absentTemplate || "Namaste, Alert: Your ward {name} was ABSENT for the {test} conducted on {date}. - BCC";
+        }
+
+        function saveSettings() {
+            data.settings.audioUrl = document.getElementById('audioLink').value;
+            data.settings.template = document.getElementById('msgTemplate').value;
+            data.settings.marksTemplate = document.getElementById('marksTemplate').value;
+            data.settings.absentTemplate = document.getElementById('absentTemplate').value;
+            saveData(); closeModal('settingsModal'); 
+            showToast("Settings Saved!", "success");
+        }
+
+        function getWhatsAppLink(phone, msg) {
+            if(!phone) return '#';
+            let p = phone.replace(/\D/g,'');
+            return `https://api.whatsapp.com/send?phone=${p}&text=${encodeURIComponent(msg)}`;
+        }
+
+        function openSendModal(type) {
+            const l = document.getElementById('sendingList'); l.innerHTML = '';
+            
+            const att_tmpl = data.settings.template || "Namaste, {name} is ABSENT today. - BCC";
+            const mrk_tmpl = data.settings.marksTemplate || "Result {test}: {marks}/{max} - BCC";
+            const abs_tmpl = data.settings.absentTemplate || "Namaste, Alert: {name} was ABSENT for {test}. - BCC";
+
+            if(type === 'attendance') {
+                if(selectedAbsent.length === 0) return showToast("No absents selected. Please tick students first.", "error");
+                selectedAbsent.forEach((s, i) => {
+                    const msg = att_tmpl.replace('{name}', s.name);
+                    l.innerHTML += `<div class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
+                        <div class="font-bold text-gray-700 mb-2">${i+1}. ${s.name}</div>
+                        <div class="flex gap-2">
+                             ${s.father ? `<a href="${getWhatsAppLink(s.father, msg)}" target="_blank" class="flex-1 bg-green-50 text-green-700 py-2.5 text-center rounded-lg font-bold text-xs border border-green-200">Father WA</a>` : `<span class="flex-1 bg-gray-50 text-gray-400 py-2.5 text-center rounded-lg text-xs border">No No.</span>`}
+                             ${s.mother ? `<a href="${getWhatsAppLink(s.mother, msg)}" target="_blank" class="flex-1 bg-pink-50 text-pink-700 py-2.5 text-center rounded-lg font-bold text-xs border border-pink-200">Mother WA</a>` : `<span class="flex-1 bg-gray-50 text-gray-400 py-2.5 text-center rounded-lg text-xs border">No No.</span>`}
+                        </div>
+                    </div>`;
+                });
+            } else if (type === 'marks') {
+                const tn = document.getElementById('testName').value;
+                const mm = document.getElementById('maxMarks').value;
+                const td = document.getElementById('testDateInput').value || todayStr;
+                if(!tn || !mm) return showToast("Fill Test Details!", "error");
+                
+                let count = 0;
+                for(const [id,mk] of Object.entries(currentMarks)){
+                    const s = data.students.find(x=>String(x.id)===id);
+                    if(s){
+                        count++;
+                        let isAbs = (mk.toLowerCase() === 'ab' || mk.toLowerCase() === 'absent' || mk.toLowerCase() === 'a');
+                        let msg = isAbs ? abs_tmpl.replace('{name}', s.name).replace('{test}', tn).replace('{date}', td) : mrk_tmpl.replace('{test}',tn).replace('{marks}',mk).replace('{max}',mm).replace('{name}',s.name);
+                        l.innerHTML += `<div class="bg-white p-4 rounded-xl border border-gray-100 shadow-sm">
+                        <div class="font-bold text-gray-700 mb-2">${s.name} <span class="float-right text-xs bg-gray-200 px-2 py-1 rounded">${isAbs ? 'ABSENT' : mk}</span></div>
+                        <div class="flex gap-2">
+                             ${s.father ? `<a href="${getWhatsAppLink(s.father, msg)}" target="_blank" class="flex-1 bg-green-50 text-green-700 py-2.5 text-center rounded-lg font-bold text-xs border border-green-200">Father WA</a>` : `<span class="flex-1 bg-gray-50 text-gray-400 py-2.5 text-center rounded-lg text-xs border">No No.</span>`}
+                             ${s.mother ? `<a href="${getWhatsAppLink(s.mother, msg)}" target="_blank" class="flex-1 bg-pink-50 text-pink-700 py-2.5 text-center rounded-lg font-bold text-xs border border-pink-200">Mother WA</a>` : `<span class="flex-1 bg-gray-50 text-gray-400 py-2.5 text-center rounded-lg text-xs border">No No.</span>`}
+                        </div>
+                    </div>`;
+                    }
+                }
+                if (count === 0) return showToast("No marks found to send.", "error");
+            }
+            document.getElementById('sendModal').classList.remove('hidden');
+        }
+
+        function handlePhotoUpload(input, previewId, hiddenId) {
+            const file = input.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const img = new Image(); img.src = e.target.result;
+                img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    canvas.width = 150; canvas.height = 150;
+                    canvas.getContext('2d').drawImage(img, 0, 0, 150, 150);
+                    const comp = canvas.toDataURL('image/jpeg', 0.6);
+                    document.getElementById(previewId).innerHTML = `<img src="${comp}" class="w-full h-full object-cover">`;
+                    document.getElementById(hiddenId).value = comp;
+                };
+            };
+            reader.readAsDataURL(file);
+        }
+        
+        function openLeftStudentsModal() { 
+            document.getElementById('leftStudentsModal').classList.remove('hidden'); 
+            const tb = document.getElementById('leftStudentsList'); tb.innerHTML=''; 
+            const inactive = data.students.filter(s => s.active === false);
+            if(inactive.length === 0) { document.getElementById('noLeftStudentsMsg').classList.remove('hidden'); }
+            else {
+                document.getElementById('noLeftStudentsMsg').classList.add('hidden');
+                inactive.forEach(s => { 
+                    const avatar = getAvatarHtml(s, "w-8 h-8 text-xs");
+                    tb.innerHTML += `<tr class="border-b"><td class="p-2 flex items-center gap-2">${avatar} ${s.name}</td><td class="p-2 text-right"><button onclick="restoreStudent(${s.id})" class="text-green-600 font-bold text-xs bg-green-100 px-3 py-1.5 rounded-lg">RESTORE</button></td></tr>`; 
+                });
+            }
+        }
+
+        function restoreStudent(id) { 
+            const s=data.students.find(x=>x.id===id); 
+            if(s) {
+                s.active=true; 
+                saveData(); openLeftStudentsModal(); loadMainList(); 
+                showToast("Student Restored", "success");
+            }
+        }
+
+        function markStudentLeft(id) { 
+            showConfirm("Remove student from batch?", () => {
+                const s = data.students.find(x => x.id === id); 
+                if(s) {
+                    s.active = false; 
+                    saveData(); loadMainList(); 
+                    showToast("Student Removed", "info");
+                }
+            });
+        }
+
+        // MARKS AND FOLLOWUP FUNCTIONS
+        function openRankingModal() {
+            const batch = document.getElementById('marksBatchSelect').value;
+            const select = document.getElementById('rankingTestSelect');
+            select.innerHTML = '<option value="-1">📊 All Tests (Overall Aggregate)</option>';
+            const tests = data.marksHistory.filter(t => t.batch.trim() === batch.trim()).sort((a,b) => new Date(b.date) - new Date(a.date));
+            tests.forEach((t, idx) => { select.innerHTML += `<option value="${idx}">${t.date} : ${t.title} (Max: ${t.maxMarks})</option>`; });
+            renderRankingList(); document.getElementById('rankingModal').classList.remove('hidden');
+        }
+
+        function renderRankingList() {
+            const batch = document.getElementById('marksBatchSelect').value;
+            const testIdx = document.getElementById('rankingTestSelect').value;
+            const container = document.getElementById('rankingList');
+            container.innerHTML = '';
+            const students = data.students.filter(s => s.batch === batch && s.active !== false);
+            let rankList = [];
+            if(testIdx == -1) {
+                document.getElementById('rankSubtitle').innerText = "Overall Class Performance";
+                rankList = students.map(s => {
+                    let obt=0, max=0, cnt=0;
+                    data.marksHistory.forEach(t => { 
+                        if(t.batch.trim()===batch.trim() && t.results[s.id] && !isNaN(parseFloat(t.results[s.id]))) { obt+=parseFloat(t.results[s.id]); max+=parseFloat(t.maxMarks); cnt++; } 
+                    });
+                    let pct = max>0 ? (obt/max)*100 : 0;
+                    return { ...s, totalObtained: obt, totalMax: max, percentage: pct, testsCount: cnt, label: 'Agg' };
+                });
+            } else {
+                const tests = data.marksHistory.filter(t => t.batch.trim() === batch.trim()).sort((a,b) => new Date(b.date) - new Date(a.date));
+                const targetTest = tests[testIdx];
+                document.getElementById('rankSubtitle').innerText = `Results for: ${targetTest.title}`;
+                rankList = students.map(s => {
+                    let rawVal = targetTest.results[s.id];
+                    let isAbsent = rawVal && (rawVal.toLowerCase() === 'ab' || rawVal.toLowerCase() === 'absent' || rawVal.toLowerCase() === 'a');
+                    let obt = isAbsent ? 0 : (rawVal ? parseFloat(rawVal) : 0);
+                    let attended = rawVal !== undefined;
+                    let max = parseFloat(targetTest.maxMarks);
+                    let pct = attended && !isAbsent ? (obt/max)*100 : 0;
+                    return { ...s, totalObtained: isAbsent ? 'AB' : obt, totalMax: max, percentage: pct, testsCount: attended?1:0, label: 'Test', isAbsent };
+                });
+            }
+            rankList.sort((a,b) => b.percentage - a.percentage);
+            currentRankingList = rankList; 
+            if(rankList.every(r => r.testsCount === 0)) { container.innerHTML='<div class="text-center text-gray-400 p-5">No Data available.</div>'; return; }
+            rankList.forEach((s, index) => {
+                if(s.testsCount === 0) return;
+                let rankClass="bg-white border-l-4 border-gray-300", icon=`<span class="font-bold text-gray-500">#${index+1}</span>`;
+                if(index===0){rankClass="rank-1"; icon="🥇";} if(index===1){rankClass="rank-2"; icon="🥈";} if(index===2){rankClass="rank-3"; icon="🥉";}
+                let scoreDisplay = s.isAbsent || s.totalObtained === 'AB' ? '<span class="text-red-600 font-bold">ABSENT</span>' : `<span class="font-bold text-gray-700">${s.totalObtained}/${s.totalMax}</span>`;
+                let msg = s.isAbsent ? `Alert: ${s.name} was ABSENT for the test. - BCC` : `Congratulations! You ranked #${index+1} with ${s.percentage.toFixed(1)}%. Keep it up! - BCC`;
+                let waBtn = s.father ? `<a href="https://wa.me/${s.father}?text=${encodeURIComponent(msg)}" target="_blank" class="text-green-600"><i class="fab fa-whatsapp"></i> Wish/Alert</a>` : '';
+                container.innerHTML += `<div class="flex items-center p-3 rounded-lg shadow-sm mb-2 ${rankClass}"><div class="text-2xl mr-4 w-8 text-center">${icon}</div><div class="flex-1"><h4 class="font-bold text-gray-800">${s.name}</h4><div class="text-xs text-gray-500">Score: ${scoreDisplay} | Avg: <span class="font-bold ${s.percentage>=75?'text-green-600':'text-orange-600'}">${s.percentage.toFixed(1)}%</span></div></div></div>`;
+            });
+        }
+
+        function printRanking() {
+            const content = document.getElementById('rankingList').innerHTML;
+            const title = document.getElementById('rankSubtitle').innerText;
+            const win = window.open('', '', 'height=600,width=800');
+            win.document.write('<html><head><title>BCC Ranking</title><style>body{font-family:sans-serif;} .flex{display:flex;align-items:center;border-bottom:1px solid #eee;padding:10px;} .rank-1{background:#fff7e6;border-left:5px solid gold;} .rank-2{background:#f9f9f9;border-left:5px solid silver;} .rank-3{background:#fffbf5;border-left:5px solid #cd7f32;} .text-2xl{font-size:20px;margin-right:15px;width:30px;} .font-bold{font-weight:bold;} .text-xs{font-size:12px;color:#666;} </style></head><body><h2>'+title+'</h2><hr>'+content+'</body></html>');
+            win.document.close(); setTimeout(()=>win.print(), 500);
+        }
+
+        function downloadRankingCSV() {
+            if(!currentRankingList.length) return showToast("No data to download", "error");
+            let csv = "Rank,Name,Obtained,Max,Percentage\n";
+            currentRankingList.forEach((s, i) => { if(s.testsCount > 0) csv += `${i+1},${s.name},${s.totalObtained},${s.totalMax},${s.percentage.toFixed(2)}%\n`; });
+            const a = document.createElement('a'); a.href = encodeURI("data:text/csv;charset=utf-8,"+csv); a.download = "Class_Ranking.csv"; a.click();
+        }
+
+        function openManageTestsModal() {
+            const batch = document.getElementById('marksBatchSelect').value; const c = document.getElementById('pastTestsList'); c.innerHTML='';
+            const tests = data.marksHistory.map((t,i)=>({...t,idx:i})).filter(t=>t.batch===batch).sort((a,b)=>new Date(b.date)-new Date(a.date));
+            if(tests.length===0) c.innerHTML='<div class="text-center text-gray-400 p-5">No tests.</div>';
+            else tests.forEach(t => c.innerHTML+=`<div class="bg-white p-3 rounded-lg border shadow-sm flex justify-between items-center"><div><h4 class="font-bold text-gray-800">${t.title}</h4><div class="text-xs text-gray-500">${t.date} | Max: ${t.maxMarks}</div></div><div class="flex gap-2"><button onclick="editTest(${t.idx})" class="bg-blue-100 text-blue-700 px-3 py-1 rounded text-xs font-bold">Edit</button><button onclick="deleteTest(${t.idx})" class="bg-red-100 text-red-700 px-3 py-1 rounded text-xs font-bold">Delete</button></div></div>`);
+            document.getElementById('manageTestsModal').classList.remove('hidden');
+        }
+
+        function deleteTest(i){ 
+            showConfirm("Delete Test?", () => {
+                data.marksHistory.splice(i,1); 
+                saveData(); 
+                openManageTestsModal(); 
+                showToast("Test Deleted", "info");
+            });
+        }
+
+        function editTest(i){ editingTestIndex=i; const t=data.marksHistory[i]; document.getElementById('editTestName').value=t.title; document.getElementById('editTestMax').value=t.maxMarks; document.getElementById('editTestDate').value=t.date; const l=document.getElementById('editMarksList'); l.innerHTML=''; data.students.filter(s=>s.batch===t.batch&&s.active!==false).forEach(s=>{ l.innerHTML+=`<div class="flex items-center justify-between py-2 border-b"><span class="text-sm font-bold text-gray-700 flex-1">${s.name}</span><input type="text" class="edit-marks-input w-20 border p-2 rounded text-center font-bold" data-sid="${s.id}" value="${t.results[s.id]||''}"></div>`; }); closeModal('manageTestsModal'); document.getElementById('editTestMarksModal').classList.remove('hidden'); }
+        function updateTestMarks(){ if(editingTestIndex===-1)return; const inputs=document.querySelectorAll('.edit-marks-input'), res={}; inputs.forEach(i=>{if(i.value.trim()!=='')res[i.dataset.sid]=i.value.trim();}); const t=data.marksHistory[editingTestIndex]; t.title=document.getElementById('editTestName').value; t.maxMarks=document.getElementById('editTestMax').value; t.date=document.getElementById('editTestDate').value; t.results=res; saveData(); showToast("Updated!", "success"); closeModal('editTestMarksModal'); loadMainList(); }
+        
+        function openStudentProfile(id) { const s = data.students.find(x => x.id === id); if(!s) return; const tests = data.marksHistory.filter(m => m.results[id] && m.batch === s.batch); const modalBody = document.getElementById('profileContent'); const parentBtn = document.getElementById('sendProfileReportBtn'); const avatar = getAvatarHtml(s, "w-16 h-16 text-2xl mx-auto shadow-inner"); let html = `<div class="text-center mb-6"><div class="mb-3">${avatar}</div><h2 class="text-xl font-bold text-gray-800">${s.name}</h2><p class="text-sm text-gray-500">${s.batch}</p></div><h4 class="font-bold text-gray-600 mb-3 text-xs uppercase tracking-wider">Test Performance History</h4>`; if(tests.length === 0) { html += `<div class="text-center text-gray-400 py-10">No test records found.</div>`; parentBtn.classList.add('hidden'); } else { parentBtn.classList.remove('hidden'); let reportMsg = `Namaste, Performance Report for ${s.name}:\n`; let totalPct = 0; tests.forEach((t, index) => { const obtained = parseFloat(t.results[id]); const max = parseFloat(t.maxMarks); const pct = (obtained / max) * 100; totalPct += pct; reportMsg += `${index+1}. ${t.title}: ${obtained}/${max} (${pct.toFixed(0)}%)\n`; let barColor = pct >= 80 ? 'bg-green-500' : (pct >= 50 ? 'bg-blue-500' : 'bg-red-500'); html += `<div class="mb-4"><div class="flex justify-between text-sm mb-1"><span class="font-bold text-gray-700">${t.title}</span><span class="font-bold ${pct >= 80 ? 'text-green-600' : 'text-gray-600'}">${obtained}/${max}</span></div><div class="h-2 bg-gray-200 rounded-full overflow-hidden"><div class="h-full ${barColor} rounded-full" style="width: ${pct}%"></div></div><div class="text-xs text-gray-400 mt-1">${new Date(t.date).toLocaleDateString()}</div></div>`; }); const avg = totalPct / tests.length; reportMsg += `\nOverall Average: ${avg.toFixed(1)}%\n- Brilliant College of Commerce (BCC)`; const encoded = encodeURIComponent(reportMsg); const phone = s.father || s.mother; if(phone) { parentBtn.onclick = () => window.open(`https://wa.me/${phone.replace(/\D/g,'')}?text=${encoded}`, '_blank'); parentBtn.innerHTML = `<i class="fab fa-whatsapp"></i> Send Report to Parent`; } else { parentBtn.innerHTML = "No Parent Number Linked"; parentBtn.disabled = true; } } modalBody.innerHTML = html; document.getElementById('studentProfileModal').classList.remove('hidden'); }
+        
+        function openHistory() { document.getElementById('historyModal').classList.remove('hidden'); document.getElementById('historyDate').value=todayStr; loadHistoryData(); }
+        function loadHistoryData() { const d=document.getElementById('historyDate').value; const b=document.getElementById('historyBatch').value; const rec=data.history.find(h=>h.date===d && h.batch===b); const tb=document.getElementById('historyTableBody'); tb.innerHTML=''; const st=data.students.filter(s=>s.batch===b && s.active!==false); if(!rec || st.length===0){document.getElementById('noHistoryMsg').classList.remove('hidden'); return;} document.getElementById('noHistoryMsg').classList.add('hidden'); st.forEach(s=>{ const isA=rec.absentIds.includes(s.id); const tmpl = data.settings.template || "Namaste, {name} is ABSENT today. - BCC"; const msg = tmpl.replace('{name}', s.name); const fatherLink = getWhatsAppLink(s.father, msg); const waBtn = isA ? `<a href="${fatherLink}" target="_blank" class="text-green-600 ml-2"><i class="fab fa-whatsapp"></i></a>` : ''; tb.innerHTML+=`<tr class="border-b"><td class="p-2 font-bold">${s.name}</td><td class="p-2 text-center"><span class="${isA?'bg-red-100 text-red-800':'bg-green-100 text-green-800'} px-2 rounded text-xs font-bold">${isA?'A':'P'}</span> ${waBtn}</td><td class="text-xs text-right text-gray-400 p-2">${s.father||''}</td></tr>`; }); }
+        function exportHistoryCSV() { const start = document.getElementById('exportStart').value; const end = document.getElementById('exportEnd').value; const batch = document.getElementById('historyBatch').value; if(!start || !end) return showToast("Select Dates", "error"); const sDate = new Date(start); const eDate = new Date(end); const students = data.students.filter(s => s.batch === batch); let csv = "data:text/csv;charset=utf-8,Date,Name,Status\n"; for(let d = new Date(sDate); d <= eDate; d.setDate(d.getDate()+1)) { const dStr = d.toISOString().split('T')[0]; const rec = data.history.find(h => h.date === dStr && h.batch === batch); students.forEach(s => { let stat = "-"; if(rec) stat = rec.absentIds.includes(s.id) ? "ABSENT" : "PRESENT"; if(rec) csv += `${dStr},"${s.name}",${stat}\n`; }); } const link = document.createElement("a"); link.href = encodeURI(csv); link.download = `Report_${batch}.csv`; document.body.appendChild(link); link.click(); link.remove(); }
+        
+        function openMonthlyReport() { document.getElementById('monthlyModal').classList.remove('hidden'); const t=new Date(); document.getElementById('reportMonth').value=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}`; loadMonthlyData(); }
+        function loadMonthlyData() { const mVal=document.getElementById('reportMonth').value; const batch=document.getElementById('reportBatch').value; const grid=document.getElementById('monthlyGrid'); if(!mVal||!batch)return; const [y,m]=mVal.split('-'); const days=new Date(y,m,0).getDate(); const studs=data.students.filter(s=>s.batch===batch && s.active!==false); if(studs.length===0){grid.innerHTML="<div class='text-center p-10 text-gray-400'>Empty</div>";return;} let h=`<table class="border-collapse w-full text-sm"><thead><tr><th class="border p-2 bg-gray-100 sticky left-0 min-w-[100px]">Name</th>`; for(let d=1;d<=days;d++)h+=`<th class="border p-1 w-[25px] text-center bg-gray-50 text-[10px] text-gray-500">${d}</th>`; h+=`<th class="border p-2 bg-gray-100 text-center text-red-600 font-bold">Tot</th></tr></thead><tbody>`; studs.forEach(s=>{ let ac=0; h+=`<tr><td class="border p-2 font-bold bg-white sticky left-0 text-xs">${s.name}</td>`; for(let d=1;d<=days;d++){ const date=`${y}-${m}-${String(d).padStart(2,'0')}`; const rec=data.history.find(x=>x.date===date && x.batch===batch); let c=""; if(!rec)c=`<div class="cell-box bg-gray-50 text-gray-300">-</div>`; else if(rec.absentIds.includes(s.id)){c=`<div class="cell-box bg-red-500 text-white font-bold">A</div>`;ac++;} else c=`<div class="cell-box bg-green-100 text-green-600 font-bold">P</div>`; h+=`<td class="border p-1">${c}</td>`; } h+=`<td class="border p-2 text-center font-bold text-red-600">${ac}</td></tr>`; }); h+=`</tbody></table>`; grid.innerHTML=h; }
+        function printMonthlyReport() { const gridHtml = document.getElementById('monthlyGrid').innerHTML; const month = document.getElementById('reportMonth').value; const batch = document.getElementById('reportBatch').value; if(!gridHtml || gridHtml.includes("Empty")) return showToast("No data to print!", "error"); const printWin = window.open('', '', 'width=900,height=600'); printWin.document.write(`<html><head><title>Attendance Report - ${batch}</title><style> body { font-family: sans-serif; padding: 20px; } h1, h3 { text-align: center; margin: 5px; } table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 10px; } th, td { border: 1px solid #999; padding: 4px; text-align: center; } th { background-color: #f3f3f3; } .text-left { text-align: left; } .bg-red-500 { background-color: #ef4444 !important; color: white !important; -webkit-print-color-adjust: exact; } .bg-green-100 { background-color: #dcfce7 !important; color: #166534 !important; -webkit-print-color-adjust: exact; } .bg-gray-50 { background-color: #f9fafb !important; color: #d1d5db !important; -webkit-print-color-adjust: exact; } .cell-box { display: inline-block; width: 20px; height: 20px; line-height: 20px; border-radius: 3px; font-weight: bold; } @media print { @page { size: landscape; margin: 10mm; } } </style></head><body><h1>Brilliant College of Commerce</h1><h3>Attendance Report: ${batch} (${month})</h3>${gridHtml}</body></html>`); printWin.document.close(); setTimeout(()=>printWin.print(),500); }
+
+        function refreshFollowUp() { const batch = document.getElementById('followupBatchSelect').value; const select = document.getElementById('followUpTest'); select.innerHTML = '<option value="-1">All Tests (Agg)</option>'; data.marksHistory.filter(t => t.batch.trim() === batch.trim()).forEach((t, idx) => { select.innerHTML += `<option value="${idx}">${t.title}</option>`; }); loadFollowUpList('defaulters'); }
+        let currentFollowUpMode = '';
+        function loadFollowUpList(mode) {
+            currentFollowUpMode = mode; const batch = document.getElementById('followupBatchSelect').value; const listContainer = document.getElementById('mainList'); const filtersDiv = document.getElementById('followUpFilters'); listContainer.innerHTML = '';
+            document.getElementById('btn-defaulters').classList.remove('ring-2', 'ring-red-500'); document.getElementById('btn-weak').classList.remove('ring-2', 'ring-orange-500'); document.getElementById('btn-logs').classList.remove('bg-gray-300');
+            if (mode === 'defaulters') {
+                document.getElementById('btn-defaulters').classList.add('ring-2', 'ring-red-500'); filtersDiv.classList.remove('hidden'); document.getElementById('followUpMonth').classList.remove('hidden'); document.getElementById('followUpTest').classList.add('hidden');
+                const mVal = document.getElementById('followUpMonth').value; if(!mVal) { listContainer.innerHTML = '<div class="text-gray-400 text-center p-5">Select Month</div>'; return; }
+                const [y, m] = mVal.split('-'); const days = new Date(y, m, 0).getDate(); const studs = data.students.filter(s => s.batch === batch && s.active !== false); let list = [];
+                studs.forEach(s => { let absCnt = 0; for(let d=1; d<=days; d++) { const date = `${y}-${m}-${String(d).padStart(2,'0')}`; const rec = data.history.find(x => x.date === date && x.batch === batch); if(rec && rec.absentIds.includes(s.id)) absCnt++; } if(absCnt > 2) list.push({ ...s, count: absCnt }); });
+                renderCards(list, 'Attendance', mVal);
+            } else if (mode === 'weak') {
+                document.getElementById('btn-weak').classList.add('ring-2', 'ring-orange-500'); filtersDiv.classList.remove('hidden'); document.getElementById('followUpMonth').classList.add('hidden'); document.getElementById('followUpTest').classList.remove('hidden');
+                const testIdx = document.getElementById('followUpTest').value; const studs = data.students.filter(s => s.batch === batch && s.active !== false); let weakList = [];
+                if(testIdx == -1) {
+                    studs.forEach(s => { let obt=0, max=0; data.marksHistory.forEach(t => { if(t.batch.trim() === batch.trim()) { let raw = t.results[s.id]; if(raw) { let val = parseFloat(raw); if(isNaN(val)) val = 0; obt += val; max += parseFloat(t.maxMarks); } } }); let pct = max>0 ? (obt/max)*100 : 0; if(max > 0 && pct < 50) weakList.push({...s, percentage: pct, label: 'Agg', isAbsent: false}); });
+                } else {
+                    const tests = data.marksHistory.filter(t => t.batch.trim() === batch.trim()); const t = tests[testIdx];
+                    if(t) { studs.forEach(s => { let raw = t.results[s.id]; if(raw) { let isAbs = (raw.toLowerCase() === 'ab' || raw.toLowerCase() === 'absent' || raw.toLowerCase() === 'a'); let val = parseFloat(raw); if(isAbs) { weakList.push({...s, percentage: 0, label: 'Test', isAbsent: true}); } else if (!isNaN(val)) { let pct = (val/parseFloat(t.maxMarks))*100; if(pct < 50) weakList.push({...s, percentage: pct, label: 'Test', isAbsent: false}); } } }); }
+                }
+                renderCards(weakList, 'Marks', testIdx == -1 ? 'Overall' : 'Specific Test');
+            } else if (mode === 'logs') {
+                document.getElementById('btn-logs').classList.add('bg-gray-300'); filtersDiv.classList.add('hidden');
+                const logs = data.callReports.filter(l => { const s = data.students.find(x => x.id === l.studentId); return s && s.batch === batch; }).reverse();
+                if(logs.length === 0) listContainer.innerHTML = '<div class="text-gray-400 text-center p-10">No calls recorded.</div>';
+                logs.forEach(l => {
+                    const s = data.students.find(x => x.id === l.studentId);
+                    if(s) { listContainer.innerHTML += `<div class="bg-white p-3 rounded-lg border shadow-sm flex flex-col gap-1"><div class="flex justify-between"><span class="font-bold text-gray-800">${s.name}</span><span class="text-xs text-gray-400">${l.timestamp}</span></div><div class="flex gap-2"><span class="text-[10px] bg-blue-100 text-blue-800 px-1 rounded">${l.type}</span><span class="text-[10px] bg-gray-100 text-gray-600 px-1 rounded truncate max-w-[200px]">${l.context}</span></div><p class="text-sm italic text-gray-600 bg-gray-50 p-2 rounded mt-1 border-l-2 border-gray-400">"${l.remark}"</p></div>`; }
+                });
+            }
+        }
+
+        function renderCards(list, type, context) {
+            const listContainer = document.getElementById('mainList');
+            if(list.length === 0) { listContainer.innerHTML = '<div class="text-center p-10 text-gray-400 bg-white rounded-lg border border-dashed">All Good!</div>'; return; }
+            list.forEach(s => {
+                const existingReport = data.callReports.find(r => r.studentId === s.id && r.context === context && r.type === type);
+                const isDone = !!existingReport; const statusClass = isDone ? 'status-done' : 'status-pending';
+                let detailText = '';
+                if(type === 'Attendance') { detailText = `${s.count} Absents`; } else { detailText = s.isAbsent ? '<span class="text-red-600 font-black">ABSENT (AB)</span>' : `${s.percentage.toFixed(1)}% Marks`; }
+                const mobile = s.father || s.mother || '';
+                listContainer.innerHTML += `<div class="bg-white border rounded-lg p-4 shadow-sm ${statusClass} flex flex-col gap-3"><div class="flex justify-between items-start"><div><h4 class="font-bold text-lg text-gray-800">${s.name}</h4><span class="text-xs font-bold bg-gray-200 px-2 py-1 rounded text-gray-600 mt-1 inline-block">${detailText}</span></div><div>${mobile ? `<a href="tel:${mobile}" class="bg-green-600 text-white w-10 h-10 rounded-full flex items-center justify-center shadow hover:bg-green-700 transition"><i class="fas fa-phone"></i></a>` : '<span class="text-xs text-red-400 font-bold border border-red-200 px-2 py-1 rounded bg-red-50">No Number</span>'}</div></div><div class="flex gap-2"><input type="text" id="remark_${s.id}" placeholder="Operator Remark..." class="flex-1 border p-2 rounded text-sm bg-gray-50 focus:bg-white transition" value="${existingReport ? existingReport.remark : ''}"><button onclick="saveCallReportDirect(${s.id}, '${type}', '${context}')" class="bg-blue-600 text-white px-4 rounded-lg text-sm font-bold shadow hover:bg-blue-700 transition">Save</button></div></div>`;
+            });
+        }
+
+        function saveCallReportDirect(sid, type, context) {
+            const remark = document.getElementById(`remark_${sid}`).value;
+            if(!remark) return showToast("Write a remark first", "error");
+            data.callReports = data.callReports.filter(r => !(r.studentId === sid && r.context === context && r.type === type));
+            const report = { studentId: sid, type: type, context: context, remark: remark, timestamp: new Date().toLocaleString() };
+            data.callReports.push(report);
+            saveData();
+            const btn = event.target; btn.innerText = "Saved"; btn.classList.remove('bg-blue-600', 'hover:bg-blue-700'); btn.classList.add('bg-green-600', 'hover:bg-green-700'); btn.closest('.bg-white').classList.remove('status-pending'); btn.closest('.bg-white').classList.add('status-done');
+            showToast("Remark Saved!", "success");
+        }
+
+        function uploadData(i) { 
+            const f=i.files[0]; 
+            if(!f) return; 
+            const r=new FileReader(); 
+            r.onload=function(e){ 
+                try { 
+                    const n=JSON.parse(e.target.result); 
+                    if(!n.students || !Array.isArray(n.students)) throw new Error("Invalid Format");
+                    const oldConfig = data.settings?.firebaseConfig || "";
+                    data = n; 
+                    if(!data.settings) data.settings = {};
+                    if(!data.settings.firebaseConfig) data.settings.firebaseConfig = oldConfig;
+                    if(!data.callReports) data.callReports = [];
+                    if(!data.marksHistory) data.marksHistory = [];
+                    if(!data.history) data.history = [];
+                    
+                    saveData();
+                    showToast("Successfully Restored! Reloading...", "success");
+                    setTimeout(() => window.location.reload(), 1500);
+                } catch(e) { 
+                    showToast("Restore Error: " + e.message, "error"); 
+                }
+                i.value = ''; 
+            }; 
+            r.readAsText(f); 
+        }
+
+        function downloadData() { const s="data:text/json;charset=utf-8,"+encodeURIComponent(JSON.stringify(data)); const a=document.createElement('a'); a.href=s; a.download="bcc_backup.json"; document.body.appendChild(a); a.click(); a.remove(); }
+        
+        window.onload = init;
+    </script>
+</body>
+</html>
